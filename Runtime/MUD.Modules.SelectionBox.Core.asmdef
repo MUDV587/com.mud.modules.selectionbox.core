@@ -1,0 +1,14 @@
+{
+  "name": "MUD.Modules.SelectionBox.Core",
+  "rootNamespace": "MUD.Modules.SelectionBox",
+  "references": [],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}
