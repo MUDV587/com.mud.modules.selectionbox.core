@@ -55,6 +55,30 @@ namespace MUD.Modules.SelectionBox.Tests
         }
 
         [Test]
+        public void Drag_WorldXZ_MapsScreenToWorldXZ()
+        {
+            var c = new SelectionBoxController
+            {
+                Space = SelectionBoxSpace.WorldXZ,
+                DragThresholdPixels = 1f,
+                ScreenToWorldPoint = s => new Vector2(s.x, s.y * 10f),
+            };
+            SelectionBoxRectData? confirmed = null;
+            c.Confirmed += r => confirmed = r;
+
+            c.Feed(Pointer(new Vector2(0, 1), down: true, held: false, up: false));
+            c.Feed(Pointer(new Vector2(1, 2), down: false, held: true, up: true));
+
+            Assert.IsTrue(confirmed.HasValue);
+            var rect = confirmed.Value;
+            Assert.AreEqual(SelectionBoxSpace.WorldXZ, rect.Space);
+            Assert.AreEqual(0f, rect.Rect.xMin);
+            Assert.AreEqual(10f, rect.Rect.yMin);
+            Assert.AreEqual(1f, rect.Rect.width);
+            Assert.AreEqual(10f, rect.Rect.height);
+        }
+
+        [Test]
         public void SmallDrag_BelowThreshold_Up_Hides_NoConfirm()
         {
             var c = new SelectionBoxController { Space = SelectionBoxSpace.Screen, DragThresholdPixels = 100f };
@@ -70,3 +94,4 @@ namespace MUD.Modules.SelectionBox.Tests
         }
     }
 }
+
