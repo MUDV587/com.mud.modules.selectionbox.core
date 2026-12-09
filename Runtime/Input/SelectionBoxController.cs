@@ -7,7 +7,8 @@ namespace MUD.Modules.SelectionBox
     {
         public float DragThresholdPixels { get; set; } = 4f;
         public SelectionBoxSpace Space { get; set; } = SelectionBoxSpace.Screen;
-        public Func<Vector2, Vector2> ScreenToWorldPoint { get; set; }
+        /// <summary>Screen → world XZ. Return null when the screen point cannot be mapped.</summary>
+        public Func<Vector2, Vector2?> ScreenToWorldPoint { get; set; }
 
         public SelectionBoxRectData Current { get; private set; } = SelectionBoxRectData.Hidden;
         public bool IsDragging => Current.State == SelectionBoxState.Dragging;
@@ -91,7 +92,7 @@ namespace MUD.Modules.SelectionBox
                     _hasActivePointer = false;
                     ActivePointerId = int.MinValue;
                     SetCurrent(finalRect);
-                    Confirmed?.Invoke(Current);
+                    if (finalRect.IsVisible) Confirmed?.Invoke(Current);
                 }
                 else
                 {
@@ -114,14 +115,14 @@ namespace MUD.Modules.SelectionBox
 
         private SelectionBoxRectData BuildRect(Vector2 startScreen, Vector2 endScreen, SelectionBoxState state, int pointerId)
         {
-            if (Space == SelectionBoxSpace.WorldXZ && ScreenToWorldPoint != null)
-            {
-                var ws = ScreenToWorldPoint(startScreen);
-                var we = ScreenToWorldPoint(endScreen);
-                return SelectionBoxRectData.FromPoints(ws, we, SelectionBoxSpace.WorldXZ, state, pointerId);
-            }
+            if (Space != SelectionBoxSpace.WorldXZ)
+                return SelectionBoxRectData.FromPoints(startScreen, endScreen, SelectionBoxSpace.Screen, state, pointerId);
 
-            return SelectionBoxRectData.FromPoints(startScreen, endScreen, SelectionBoxSpace.Screen, state, pointerId);
+            if (ScreenToWorldPoint == null) return SelectionBoxRectData.Hidden;
+            var ws = ScreenToWorldPoint(startScreen);
+            var we = ScreenToWorldPoint(endScreen);
+            if (!ws.HasValue || !we.HasValue) return SelectionBoxRectData.Hidden;
+            return SelectionBoxRectData.FromPoints(ws.Value, we.Value, SelectionBoxSpace.WorldXZ, state, pointerId);
         }
 
         private void SetCurrent(SelectionBoxRectData value)

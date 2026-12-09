@@ -79,6 +79,39 @@ namespace MUD.Modules.SelectionBox.Tests
         }
 
         [Test]
+        public void WorldXZ_WithoutMapping_StaysHidden_NoConfirm()
+        {
+            var c = new SelectionBoxController { Space = SelectionBoxSpace.WorldXZ, DragThresholdPixels = 1f };
+            bool confirmed = false;
+            c.Confirmed += _ => confirmed = true;
+
+            c.Feed(Pointer(new Vector2(0, 0), down: true, held: false, up: false));
+            c.Feed(Pointer(new Vector2(100, 0), down: false, held: true, up: true));
+
+            Assert.IsFalse(confirmed);
+            Assert.AreEqual(SelectionBoxState.Hidden, c.Current.State);
+        }
+
+        [Test]
+        public void WorldXZ_MappingReturnsNull_StaysHidden_NoConfirm()
+        {
+            var c = new SelectionBoxController
+            {
+                Space = SelectionBoxSpace.WorldXZ,
+                DragThresholdPixels = 1f,
+                ScreenToWorldPoint = _ => null,
+            };
+            bool confirmed = false;
+            c.Confirmed += _ => confirmed = true;
+
+            c.Feed(Pointer(new Vector2(0, 0), down: true, held: false, up: false));
+            c.Feed(Pointer(new Vector2(100, 0), down: false, held: true, up: true));
+
+            Assert.IsFalse(confirmed);
+            Assert.AreEqual(SelectionBoxState.Hidden, c.Current.State);
+        }
+
+        [Test]
         public void SmallDrag_BelowThreshold_Up_Hides_NoConfirm()
         {
             var c = new SelectionBoxController { Space = SelectionBoxSpace.Screen, DragThresholdPixels = 100f };

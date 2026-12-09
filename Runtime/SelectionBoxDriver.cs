@@ -113,7 +113,7 @@ namespace MUD.Modules.SelectionBox
         {
             _controller.Space = space;
             _controller.DragThresholdPixels = dragThresholdPixels;
-            _controller.ScreenToWorldPoint = space == SelectionBoxSpace.WorldXZ ? ScreenToWorldXZ : null;
+            _controller.ScreenToWorldPoint = space == SelectionBoxSpace.WorldXZ && WorldCamera != null ? ScreenToWorldXZ : null;
 
             if (useDefaultStyle)
                 style = space == SelectionBoxSpace.Screen ? SelectionBoxStyle.DefaultScreen : SelectionBoxStyle.DefaultWorld;
@@ -122,12 +122,8 @@ namespace MUD.Modules.SelectionBox
                 world.ConfigureWorld(WorldCamera, worldY);
         }
 
-        private Vector2 ScreenToWorldXZ(Vector2 screen)
-        {
-            if (SelectionBoxRenderMath.TryScreenToWorldXZ(WorldCamera, screen, worldY, out var xz))
-                return xz;
-            return screen;
-        }
+        private Vector2? ScreenToWorldXZ(Vector2 screen)
+            => SelectionBoxRenderMath.TryScreenToWorldXZ(WorldCamera, screen, worldY, out var xz) ? xz : null;
 
         private void OnChanged(SelectionBoxRectData rect) => PushSnapshot(rect);
         private void OnConfirmed(SelectionBoxRectData rect) => PushSnapshot(rect);
