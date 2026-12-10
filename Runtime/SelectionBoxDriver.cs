@@ -25,30 +25,18 @@ namespace MUD.Modules.SelectionBox
         private readonly SelectionBoxController _controller = new SelectionBoxController();
         private ISelectionBoxInputSource _input;
         private ISelectionBoxRenderer _renderer;
-        private Camera _cachedMainCamera;
 
         public SelectionBoxController Controller => _controller;
         public SelectionBoxSnapshot CurrentSnapshot { get; private set; }
 
-        private Camera WorldCamera
-        {
-            get
-            {
-                if (worldCamera != null) return worldCamera;
-                if (_cachedMainCamera != null) return _cachedMainCamera;
-                return _cachedMainCamera = Camera.main;
-            }
-        }
-
         private void Awake()
         {
-            ResolveRefs();
-            SyncController();
+            _input = inputSourceBehaviour as ISelectionBoxInputSource;
+            _renderer = rendererBehaviour as ISelectionBoxRenderer;
         }
 
         private void OnEnable()
         {
-            ResolveRefs();
             SyncController();
             _controller.Changed += OnChanged;
             _controller.Confirmed += OnConfirmed;
@@ -62,12 +50,7 @@ namespace MUD.Modules.SelectionBox
             _controller.Cancelled -= OnCancelled;
         }
 
-        private void Update()
-        {
-            if (_input == null) ResolveRefs();
-            if (_input != null)
-                _controller.Tick(_input);
-        }
+        private void Update() => _controller.Tick(_input);
 
         public void SetInputSource(ISelectionBoxInputSource source) => _input = source;
         public void SetRenderer(ISelectionBoxRenderer renderer) { _renderer = renderer; SyncController(); }
@@ -88,42 +71,21 @@ namespace MUD.Modules.SelectionBox
             if (_renderer is ISpriteLayeredCapable layered) layered.SetLayering(layering);
         }
 
-        private void ResolveRefs()
-        {
-            if (_input == null && inputSourceBehaviour != null) _input = inputSourceBehaviour as ISelectionBoxInputSource;
-            if (_renderer == null && rendererBehaviour != null) _renderer = rendererBehaviour as ISelectionBoxRenderer;
-
-            if (_input == null)
-            {
-                foreach (var mb in GetComponents<MonoBehaviour>())
-                {
-                    if (mb is ISelectionBoxInputSource src) { _input = src; break; }
-                }
-            }
-            if (_renderer == null)
-            {
-                foreach (var mb in GetComponents<MonoBehaviour>())
-                {
-                    if (mb is ISelectionBoxRenderer r) { _renderer = r; break; }
-                }
-            }
-        }
-
         private void SyncController()
         {
             _controller.Space = space;
             _controller.DragThresholdPixels = dragThresholdPixels;
-            _controller.ScreenToWorldPoint = space == SelectionBoxSpace.WorldXZ && WorldCamera != null ? ScreenToWorldXZ : null;
+            _controller.ScreenToWorldPoint = space == SelectionBoxSpace.WorldXZ && worldCamera != null ? ScreenToWorldXZ : null;
 
             if (useDefaultStyle)
                 style = space == SelectionBoxSpace.Screen ? SelectionBoxStyle.DefaultScreen : SelectionBoxStyle.DefaultWorld;
 
             if (_renderer is IWorldRectCapable world)
-                world.ConfigureWorld(WorldCamera, worldY);
+                world.ConfigureWorld(worldCamera, worldY);
         }
 
         private Vector2? ScreenToWorldXZ(Vector2 screen)
-            => SelectionBoxRenderMath.TryScreenToWorldXZ(WorldCamera, screen, worldY, out var xz) ? xz : null;
+            => SelectionBoxRenderMath.TryScreenToWorldXZ(worldCamera, screen, worldY, out var xz) ? xz : null;
 
         private void OnChanged(SelectionBoxRectData rect) => PushSnapshot(rect);
         private void OnConfirmed(SelectionBoxRectData rect) => PushSnapshot(rect);
