@@ -12,13 +12,26 @@ namespace MUD.Modules.SelectionBox
         /// <summary>Screen → world XZ. Return null when the screen point cannot be mapped.</summary>
         public Func<Vector2, Vector2?> ScreenToWorldPoint { get; set; }
 
+        /// <summary>Snap screen positions to this pixel grid. 0 disables snapping.</summary>
+        public float SnapStep { get; set; }
+        /// <summary>Viewport used for edge auto-scroll, in screen pixels. A zero rect disables it.</summary>
+        public Rect Viewport { get; set; }
+        public float EdgeScrollMargin { get; set; } = 32f;
+        public float AutoScrollSpeed { get; set; } = 600f;
+        /// <summary>Scroll velocity (pixels/second) while the pointer is near the viewport edge. The host applies it.</summary>
+        public Vector2 AutoScrollVelocity { get; private set; }
+
         public BoxRectData Current { get; private set; } = BoxRectData.Hidden;
         public bool IsDragging => Current.State == BoxState.Dragging;
+        /// <summary>True while the active pointer started its press with Shift or Ctrl held.</summary>
+        public bool Additive { get; private set; }
         public int ActivePointerId { get; private set; } = int.MinValue;
 
         public event Action<BoxRectData> Changed;
         public event Action<BoxRectData> Confirmed;
         public event Action<BoxRectData> Cancelled;
+        /// <summary>Raised on release when the drag never passed the threshold (a click).</summary>
+        public event Action<Vector2> Clicked;
 
         private Vector2 _startScreen;
         private bool _hasActivePointer;
@@ -27,6 +40,8 @@ namespace MUD.Modules.SelectionBox
         {
             _hasActivePointer = false;
             ActivePointerId = int.MinValue;
+            Additive = false;
+            AutoScrollVelocity = Vector2.zero;
             SetCurrent(BoxRectData.Hidden);
         }
 
@@ -34,6 +49,8 @@ namespace MUD.Modules.SelectionBox
         {
             _hasActivePointer = false;
             ActivePointerId = int.MinValue;
+            Additive = false;
+            AutoScrollVelocity = Vector2.zero;
             if (Current.State == BoxState.Hidden) return;
             var rect = Current;
             rect.State = BoxState.Cancelled;
@@ -54,6 +71,7 @@ namespace MUD.Modules.SelectionBox
             if (!pointer.IsPresent)
             {
                 if (_hasActivePointer) Cancel();
+                AutoScrollVelocity = Vector2.zero;
                 return;
             }
 
@@ -70,7 +88,8 @@ namespace MUD.Modules.SelectionBox
                 {
                     _hasActivePointer = true;
                     ActivePointerId = pointer.PointerId;
-                    _startScreen = pointer.ScreenPosition;
+                    _startScreen = Snap(pointer.ScreenPosition);
+                    Additive = (pointer.Modifiers & (PointerModifiers.Shift | PointerModifiers.Ctrl)) != 0;
                     // stay hidden until threshold passed
                 }
                 return;
@@ -82,7 +101,8 @@ namespace MUD.Modules.SelectionBox
                 return;
             }
 
-            var endScreen = pointer.ScreenPosition;
+            var endScreen = Snap(pointer.ScreenPosition);
+            AutoScrollVelocity = ComputeScrollVelocity(endScreen);
             var delta = endScreen - _startScreen;
             bool passedThreshold = delta.sqrMagnitude >= DragThresholdPixels * DragThresholdPixels;
 
@@ -93,6 +113,7 @@ namespace MUD.Modules.SelectionBox
                     var finalRect = BuildRect(_startScreen, endScreen, BoxState.Confirmed, pointer.PointerId);
                     _hasActivePointer = false;
                     ActivePointerId = int.MinValue;
+                    AutoScrollVelocity = Vector2.zero;
                     SetCurrent(finalRect);
                     if (finalRect.IsVisible) Confirmed?.Invoke(Current);
                 }
@@ -100,8 +121,11 @@ namespace MUD.Modules.SelectionBox
                 {
                     _hasActivePointer = false;
                     ActivePointerId = int.MinValue;
+                    AutoScrollVelocity = Vector2.zero;
                     SetCurrent(BoxRectData.Hidden);
+                    Clicked?.Invoke(endScreen);
                 }
+                Additive = false;
                 return;
             }
 
@@ -113,6 +137,21 @@ namespace MUD.Modules.SelectionBox
                     SetCurrent(dragging);
                 }
             }
+        }
+
+        private Vector2 Snap(Vector2 p)
+        {
+            if (SnapStep <= 0.0001f) return p;
+            return new Vector2(Mathf.Round(p.x / SnapStep) * SnapStep, Mathf.Round(p.y / SnapStep) * SnapStep);
+        }
+
+        private Vector2 ComputeScrollVelocity(Vector2 p)
+        {
+            if (Viewport.width <= 0f || Viewport.height <= 0f || AutoScrollSpeed <= 0f) return Vector2.zero;
+            float margin = Mathf.Max(1f, EdgeScrollMargin);
+            float x = p.x < Viewport.xMin + margin ? -1f : p.x > Viewport.xMax - margin ? 1f : 0f;
+            float y = p.y < Viewport.yMin + margin ? -1f : p.y > Viewport.yMax - margin ? 1f : 0f;
+            return new Vector2(x, y) * AutoScrollSpeed;
         }
 
         private BoxRectData BuildRect(Vector2 startScreen, Vector2 endScreen, BoxState state, int pointerId)
@@ -134,4 +173,3 @@ namespace MUD.Modules.SelectionBox
         }
     }
 }
-
