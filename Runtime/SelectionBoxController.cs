@@ -34,6 +34,7 @@ namespace MUD.Modules.SelectionBox
         public event Action<Vector2> Clicked;
 
         private Vector2 _startScreen;
+        private Vector2? _startWorld;
         private bool _hasActivePointer;
 
         public void Reset()
@@ -51,7 +52,11 @@ namespace MUD.Modules.SelectionBox
             ActivePointerId = int.MinValue;
             Additive = false;
             AutoScrollVelocity = Vector2.zero;
-            if (Current.State == BoxState.Hidden) return;
+            // Only an in-progress drag is cancelled. A press that never crossed the drag
+            // threshold, or a Confirmed box left resting by the previous gesture, must not
+            // be discarded here: losing a press (or disabling the driver mid-press) should
+            // not wipe a confirmed selection.
+            if (Current.State != BoxState.Dragging) return;
             var rect = Current;
             rect.State = BoxState.Cancelled;
             SetCurrent(rect);
@@ -61,9 +66,12 @@ namespace MUD.Modules.SelectionBox
 
         public void Tick(IPointerSource source)
         {
-            if (source == null) return;
-            if (source.TryGetPointer(out var pointer))
-                Feed(pointer);
+            if (source == null || !source.TryGetPointer(out var pointer))
+            {
+                Feed(PointerSnapshot.None);
+                return;
+            }
+            Feed(pointer);
         }
 
         public void Feed(in PointerSnapshot pointer)
@@ -84,20 +92,31 @@ namespace MUD.Modules.SelectionBox
 
             if (!_hasActivePointer)
             {
-                if (pointer.IsDown)
-                {
-                    _hasActivePointer = true;
-                    ActivePointerId = pointer.PointerId;
-                    _startScreen = Snap(pointer.ScreenPosition);
-                    Additive = (pointer.Modifiers & (PointerModifiers.Shift | PointerModifiers.Ctrl)) != 0;
-                    // stay hidden until threshold passed
-                }
-                return;
+                if (!pointer.IsDown) return;
+                _hasActivePointer = true;
+                ActivePointerId = pointer.PointerId;
+                _startScreen = Snap(pointer.ScreenPosition);
+                // Anchor the start in world space once: if the camera moves mid-drag
+                // (edge auto-scroll, user pan) the selection must not drift with it.
+                if (Space == BoxSpace.WorldXZ && ScreenToWorldPoint != null)
+                    _startWorld = ScreenToWorldPoint(_startScreen);
+                else
+                    _startWorld = null;
+                Additive = (pointer.Modifiers & (PointerModifiers.Shift | PointerModifiers.Ctrl)) != 0;
+                // stay hidden until threshold passed; fall through so a source that reports
+                // down and up in the same snapshot still completes the gesture.
             }
 
             if (pointer.PointerId != ActivePointerId)
             {
                 // Ignore other pointers by default (primary pointer only).
+                return;
+            }
+
+            if (!pointer.IsDown && !pointer.IsHeld && !pointer.IsUp)
+            {
+                // The active pointer vanished without an up/cancel (device lost, source gap).
+                Cancel();
                 return;
             }
 
@@ -160,7 +179,7 @@ namespace MUD.Modules.SelectionBox
                 return BoxRectData.FromPoints(startScreen, endScreen, BoxSpace.Screen, state, pointerId);
 
             if (ScreenToWorldPoint == null) return BoxRectData.Hidden;
-            var ws = ScreenToWorldPoint(startScreen);
+            var ws = _startWorld ?? ScreenToWorldPoint(startScreen);
             var we = ScreenToWorldPoint(endScreen);
             if (!ws.HasValue || !we.HasValue) return BoxRectData.Hidden;
             return BoxRectData.FromPoints(ws.Value, we.Value, BoxSpace.WorldXZ, state, pointerId);

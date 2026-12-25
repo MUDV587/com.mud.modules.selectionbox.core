@@ -52,12 +52,23 @@ namespace MUD.Modules.SelectionBox
             _controller.Changed -= OnChanged;
             _controller.Confirmed -= OnConfirmed;
             _controller.Cancelled -= OnCancelled;
+            // Drop an in-flight drag (or a press below the threshold), but keep a confirmed
+            // selection so re-enabling the driver restores it.
+            if (_controller.ActivePointerId != int.MinValue || _controller.IsDragging) _controller.Cancel();
+            _renderer?.SetVisible(false);
         }
 
         private void Update() => _controller.Tick(_input);
 
         public void SetInputSource(IPointerSource source) => _input = source;
-        public void SetRenderer(IBoxRenderer renderer) { _renderer = renderer; SyncController(); PushSnapshot(_controller.Current); }
+
+        public void SetRenderer(IBoxRenderer renderer)
+        {
+            if (!ReferenceEquals(_renderer, renderer)) _renderer?.SetVisible(false);
+            _renderer = renderer;
+            SyncController();
+            PushSnapshot(_controller.Current);
+        }
 
         public void ApplyStyle(BoxStyle newStyle)
         {
@@ -92,7 +103,10 @@ namespace MUD.Modules.SelectionBox
             => BoxRenderMath.TryScreenToWorldXZ(worldCamera, screen, worldY, out var xz) ? xz : null;
 
         private void OnChanged(BoxRectData rect) => PushSnapshot(rect);
-        private void OnConfirmed(BoxRectData rect) => PushSnapshot(rect);
+        // Push the controller's current state rather than the event payload: a Confirmed
+        // subscriber (demo scripts do this) may call Controller.Reset() inside the event,
+        // and the stale Confirmed rect must not be pushed back to the renderer afterwards.
+        private void OnConfirmed(BoxRectData rect) => PushSnapshot(_controller.Current);
         private void OnCancelled(BoxRectData rect) => PushSnapshot(rect);
 
         private void PushSnapshot(BoxRectData rect)
